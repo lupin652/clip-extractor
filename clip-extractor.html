@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Clip Prompt Extractor</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #13131a;
+    --border: #2a2a3a;
+    --accent: #e8ff5a;
+    --accent2: #5affd9;
+    --text: #e8e8f0;
+    --muted: #6b6b80;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    padding: 40px 24px;
+  }
+
+  .noise {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    opacity: 0.03;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+  }
+
+  .container { max-width: 900px; margin: 0 auto; position: relative; z-index: 1; }
+
+  header { margin-bottom: 48px; }
+  .logo { font-size: 11px; font-family: 'Space Mono', monospace; color: var(--accent); letter-spacing: 0.2em; text-transform: uppercase; margin-bottom: 12px; }
+  h1 { font-size: clamp(32px, 5vw, 52px); font-weight: 800; line-height: 1; }
+  h1 span { color: var(--accent); }
+  .subtitle { margin-top: 10px; color: var(--muted); font-size: 14px; font-family: 'Space Mono', monospace; }
+
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 16px;
+    padding: 32px;
+    background: var(--surface);
+    margin-bottom: 40px;
+    transition: border-color 0.2s;
+  }
+  .upload-zone:focus-within { border-color: var(--accent); }
+
+  .upload-label {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    color: var(--muted); margin-bottom: 16px; text-align: center;
+  }
+  .upload-icon { font-size: 32px; }
+  .upload-hint { font-family: 'Space Mono', monospace; font-size: 12px; }
+
+  .upload-zone textarea {
+    width: 100%;
+    min-height: 180px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    outline: none;
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    resize: vertical;
+    line-height: 1.6;
+    padding: 14px;
+  }
+  .upload-zone textarea::placeholder { color: var(--muted); }
+
+  .parse-btn {
+    display: block; width: 100%; padding: 16px;
+    background: var(--accent); color: #0a0a0f;
+    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 16px;
+    border: none; border-radius: 10px; cursor: pointer;
+    letter-spacing: 0.05em; text-transform: uppercase;
+    transition: transform 0.15s, box-shadow 0.15s;
+    margin-top: 16px;
+  }
+  .parse-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(232,255,90,0.3); }
+  .parse-btn:active { transform: translateY(0); }
+
+  .clips-grid { display: flex; flex-direction: column; gap: 12px; }
+
+  .clip-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    animation: slideIn 0.35s ease both;
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .clip-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 22px;
+    gap: 16px;
+  }
+
+  .clip-title {
+    font-size: 13px; font-weight: 700;
+    font-family: 'Space Mono', monospace;
+    color: var(--accent2);
+    letter-spacing: 0.05em; text-transform: uppercase;
+    flex: 1; min-width: 0;
+  }
+
+  .copy-btn {
+    display: flex; align-items: center; gap: 7px;
+    padding: 10px 18px;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .copy-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(232,255,90,0.06); }
+  .copy-btn.copied { border-color: var(--accent2); color: var(--accent2); background: rgba(90,255,217,0.08); }
+  .copy-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+  .stats-bar {
+    display: flex; gap: 24px; margin-bottom: 20px;
+    font-family: 'Space Mono', monospace; font-size: 11px; color: var(--muted);
+    align-items: center;
+  }
+  .stat { display: flex; gap: 6px; align-items: center; }
+  .stat-val { color: var(--accent); font-weight: 700; }
+
+  .clear-btn {
+    margin-left: auto;
+    background: transparent; border: 1px solid var(--border);
+    color: var(--muted); font-family: 'Space Mono', monospace; font-size: 10px;
+    padding: 6px 12px; border-radius: 6px; cursor: pointer;
+    transition: all 0.15s; text-transform: uppercase; letter-spacing: 0.1em;
+  }
+  .clear-btn:hover { border-color: #ff5a7a; color: #ff5a7a; }
+
+  @media (max-width: 600px) {
+    body { padding: 24px 16px; }
+    .clip-title { font-size: 11px; }
+    .copy-btn { font-size: 11px; padding: 8px 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="noise"></div>
+<div class="container">
+  <header>
+    <div class="logo">&#11042; Prompt Tool</div>
+    <h1>Clip <span>Extractor</span></h1>
+    <p class="subtitle">// paste your script &rarr; copy prompts per clip</p>
+  </header>
+
+  <div class="upload-zone">
+    <div class="upload-label">
+      <div class="upload-icon">&#128203;</div>
+      <div style="font-weight:700">Paste your full clip script below</div>
+      <div class="upload-hint">Each ## CLIP section becomes its own card &mdash; Ctrl+Enter to extract</div>
+    </div>
+    <textarea id="inputText" placeholder="Paste your full script here... (## CLIP 1: ..., ## CLIP 2: ..., etc.)"></textarea>
+    <button class="parse-btn" onclick="parseClips()">Extract Clips &rarr;</button>
+  </div>
+
+  <div id="statsBar" class="stats-bar" style="display:none">
+    <div class="stat">CLIPS: <span class="stat-val" id="clipCount">0</span></div>
+    <button class="clear-btn" onclick="clearAll()">&times; Clear</button>
+  </div>
+
+  <div class="clips-grid" id="clipsGrid"></div>
+</div>
+
+<script>
+function parseClips() {
+  const raw = document.getElementById('inputText').value;
+  if (!raw.trim()) return;
+
+  const grid = document.getElementById('clipsGrid');
+  grid.innerHTML = '';
+
+  // Split on any line that begins a CLIP header in any format:
+  // ## **CLIP 1: ...**, ## CLIP 1: ..., # CLIP 1..., CLIP 1:...
+  const parts = raw.split(/(?:^|\r?\n)(?=[ \t]*(?:#{1,3}[ \t]*)?(?:\*\*)?CLIP[ \t]+\d+)/i);
+
+  const cards = [];
+
+  parts.forEach(block => {
+    const trimmed = block.trim();
+    if (!trimmed) return;
+
+    const lines = trimmed.split(/\r?\n/);
+
+    // Clean up the first line to get a plain title
+    const rawTitle = lines[0]
+      .replace(/^#+\s*/, '')       // remove ## prefix
+      .replace(/\*\*/g, '')        // remove ** bold markers
+      .replace(/^-{3,}$/, '')      // remove horizontal rules
+      .trim();
+
+    // Must start with CLIP followed by a number
+    if (!/^CLIP\s+\d+/i.test(rawTitle)) return;
+
+    // Body = everything after the title line
+    const body = lines.slice(1).join('\n').trim();
+
+    cards.push({ title: rawTitle, body });
+  });
+
+  document.getElementById('clipCount').textContent = cards.length;
+  document.getElementById('statsBar').style.display = 'flex';
+
+  cards.forEach((card, idx) => {
+    grid.appendChild(buildCard(card, idx));
+  });
+}
+
+function buildCard(card, idx) {
+  const div = document.createElement('div');
+  div.className = 'clip-card';
+  div.style.animationDelay = (idx * 0.05) + 's';
+
+  const header = document.createElement('div');
+  header.className = 'clip-header';
+
+  const titleEl = document.createElement('div');
+  titleEl.className = 'clip-title';
+  titleEl.textContent = card.title;
+
+  const btn = document.createElement('button');
+  btn.className = 'copy-btn';
+  btn.innerHTML = copyIcon() + ' Copy All';
+  btn.addEventListener('click', function() {
+    doCopy(this, card.body);
+  });
+
+  header.appendChild(titleEl);
+  header.appendChild(btn);
+  div.appendChild(header);
+  return div;
+}
+
+function copyIcon() {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>';
+}
+function checkIcon() {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;flex-shrink:0"><polyline points="20 6 9 17 4 12"/></svg>';
+}
+
+async function doCopy(btn, text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+  }
+  btn.classList.add('copied');
+  btn.innerHTML = checkIcon() + ' Copied!';
+  setTimeout(() => {
+    btn.classList.remove('copied');
+    btn.innerHTML = copyIcon() + ' Copy All';
+  }, 1800);
+}
+
+function clearAll() {
+  document.getElementById('clipsGrid').innerHTML = '';
+  document.getElementById('statsBar').style.display = 'none';
+  document.getElementById('inputText').value = '';
+}
+
+document.getElementById('inputText').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter' && e.ctrlKey) parseClips();
+});
+</script>
+</body>
+</html>
